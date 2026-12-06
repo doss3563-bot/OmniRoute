@@ -1,0 +1,93 @@
+name: OmniRoute v3.8.55 Linux ARM64 Build
+
+on:
+  push:
+    branches:
+      - release/v3.8.55
+    paths:
+      - "**"
+      - ".github/workflows/build-arm64.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omniroute-v3-8-55-arm64-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Linux ARM64 artifact
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      OMNIROUTE_USE_TURBOPACK: "0"
+      OMNIROUTE_BUILD_MEMORY_MB: "8192"
+      OMNIROUTE_SKIP_SYSTEM_TRUST: "1"
+      ONNXRUNTIME_NODE_INSTALL: "skip"
+
+    steps:
+      - name: Checkout exact release branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24.22.3"
+          package-manager-cache: false
+
+      - name: Verify target version and architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${GITHUB_REF_NAME}" = "release/v3.8.55"
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const p = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            if (p.version !== "3.8.55") throw new Error(`Expected OmniRoute 3.8.55, got ${p.version}`);
+            if (process.platform !== "linux" || process.arch !== "arm64") {
+              throw new Error(`Expected linux-arm64, got ${process.platform}-${process.arch}`);
+            }
+            console.log(`OmniRoute ${p.version}; Node ${process.version}; ${process.platform}-${process.arch}`);
+          '
+
+      - name: Install locked dependencies and verify native runtimes
+        uses: ./.github/actions/npm-ci-retry
+
+      - name: Build release bundle (no publish)
+        run: npm run build:release
+
+      - name: Validate packaged artifact
+        run: npm run check:pack-artifact
+
+      - name: Archive artifact and write checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f dist/server.js
+          test -f dist/BUILD_SHA
+          mkdir -p build-output
+          tar -czf build-output/omniroute-v3.8.55-linux-arm64.tar.gz -C dist .
+          sha256sum build-output/omniroute-v3.8.55-linux-arm64.tar.gz > build-output/SHA256SUMS
+          {
+            echo "version=3.8.55"
+            echo "branch=${GITHUB_REF_NAME}"
+            echo "commit=${GITHUB_SHA}"
+            echo "platform=linux"
+            echo "architecture=arm64"
+            echo "node=$(node --version)"
+            echo "npm=$(npm --version)"
+          } > build-output/BUILD-METADATA.txt
+
+      - name: Upload build artifact (no release or deployment)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: omniroute-v3.8.55-linux-arm64
+          path: build-output/
+          if-no-files-found: error
+          retention-days: 14
