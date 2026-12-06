@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 90
     env:
       OMNIROUTE_USE_TURBOPACK: "0"
+      OMNIROUTE_RELEASE_REF: "refs/remotes/origin/release/v3.8.55"
       OMNIROUTE_BUILD_MEMORY_MB: "8192"
       OMNIROUTE_SKIP_SYSTEM_TRUST: "1"
       ONNXRUNTIME_NODE_INSTALL: "skip"
@@ -33,7 +34,7 @@ jobs:
         with:
           ref: ${{ github.ref }}
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
